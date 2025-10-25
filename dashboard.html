@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard Baileys</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    .status-connected { border-left: 5px solid #198754; }
+    .status-disconnected { border-left: 5px solid #dc3545; }
+    .card { transition: transform 0.2s; }
+    .card:hover { transform: translateY(-2px); }
+    .login-container {
+      max-width: 400px;
+      margin: 100px auto;
+      padding: 20px;
+    }
+    .hidden {
+      display: none !important;
+    }
+    .user-info {
+      background: #343a40;
+      padding: 10px;
+      border-radius: 5px;
+      margin-bottom: 15px;
+    }
+  </style>
+</head>
+<body class="bg-dark text-light">
+  <!-- PANTALLA DE LOGIN -->
+  <div id="loginScreen" class="login-container">
+    <div class="card bg-secondary text-light">
+      <div class="card-body">
+        <h3 class="card-title text-center mb-4">🔐 Dashboard Baileys</h3>
+        <form id="loginForm">
+          <div class="mb-3">
+            <label for="username" class="form-label">Usuario</label>
+            <input type="text" class="form-control" id="username" required value="admin">
+          </div>
+          <div class="mb-3">
+            <label for="password" class="form-label">Contraseña</label>
+            <input type="password" class="form-control" id="password" required value="admin123">
+          </div>
+          <button type="submit" class="btn btn-primary w-100">Iniciar Sesión</button>
+        </form>
+        <div class="mt-3">
+          <small class="text-muted">
+            <strong>Usuarios de prueba:</strong><br>
+            🔑 admin / admin123 (acceso completo)<br>
+            👤 user / user123 (solo instancia 1)
+          </small>
+        </div>
+        <div id="loginError" class="alert alert-danger mt-3 hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANTALLA PRINCIPAL DEL DASHBOARD -->
+  <div id="mainScreen" class="hidden p-4">
+    <div class="container">
+      <!-- Barra superior con info de usuario -->
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+          <h2 class="mb-2">📱 Dashboard de Bots Baileys</h2>
+          <div id="userInfo" class="user-info"></div>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+          <span class="badge bg-info" id="lastUpdate">Última actualización: --</span>
+          <button class="btn btn-sm btn-outline-warning" onclick="loadInstances()">🔄 Actualizar</button>
+          <button class="btn btn-sm btn-outline-danger" onclick="logout()">🚪 Cerrar Sesión</button>
+        </div>
+      </div>
+
+      <!-- Contenedor de instancias -->
+      <div id="instances" class="row"></div>
+      <div id="loading" class="text-center mt-4">
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">Cargando...</span>
+        </div>
+        <p class="mt-2">Cargando instancias...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal QR -->
+  <div class="modal fade" id="qrModal" tabindex="-1" aria-labelledby="qrModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content bg-dark text-light">
+        <div class="modal-header">
+          <h5 class="modal-title" id="qrModalLabel">Código QR - <span id="modalInstanceName"></span></h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body text-center">
+          <div id="qrLoading" class="spinner-border text-primary mb-3" role="status">
+            <span class="visually-hidden">Cargando QR...</span>
+          </div>
+          <img id="qrImage" src="" alt="QR Code" class="img-fluid rounded shadow" style="display: none; max-height: 400px;">
+          <div id="qrError" class="alert alert-danger" style="display: none;"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let currentInstance = ''
+    let currentUser = null
+
+    // 🔐 SISTEMA DE LOGIN
+    document.getElementById('loginForm').addEventListener('submit', function(e) {
+      e.preventDefault()
+      handleLogin()
+    })
+
+    function handleLogin() {
+      const username = document.getElementById('username').value
+      const password = document.getElementById('password').value
+      const errorDiv = document.getElementById('loginError')
+
+      // Validación simple
+      if (username === 'admin' && password === 'admin123') {
+        currentUser = {
+          username: 'admin',
+          role: 'Administrador',
+          allowedInstances: ['*'] // Acceso a todas las instancias
+        }
+        showMainScreen()
+        loadInstances()
+      } else if (username === 'user' && password === 'user123') {
+        currentUser = {
+          username: 'user', 
+          role: 'Usuario',
+          allowedInstances: ['instancia1'] // Solo acceso a instancia1
+        }
+        showMainScreen()
+        loadInstances()
+      } else {
+        errorDiv.textContent = 'Usuario o contraseña incorrectos'
+        errorDiv.classList.remove('hidden')
+      }
+    }
+
+    function showMainScreen() {
+      document.getElementById('loginScreen').classList.add('hidden')
+      document.getElementById('mainScreen').classList.remove('hidden')
+      
+      // Mostrar información del usuario
+      const userInfo = document.getElementById('userInfo')
+      userInfo.innerHTML = `
+        👤 <strong>${currentUser.username}</strong> 
+        | 🎯 Rol: ${currentUser.role} 
+        | 📱 Instancias: ${currentUser.allowedInstances.includes('*') ? 'Todas' : currentUser.allowedInstances.join(', ')}
+      `
+    }
+
+    function logout() {
+      currentUser = null
+      document.getElementById('mainScreen').classList.add('hidden')
+      document.getElementById('loginScreen').classList.remove('hidden')
+      document.getElementById('loginForm').reset()
+      document.getElementById('loginError').classList.add('hidden')
+    }
+
+    // 📊 DATOS DE EJEMPLO PARA LAS INSTANCIAS
+    function getSampleInstances() {
+      return [
+        {
+          name: 'instancia1',
+          connected: true,
+          port: 3001,
+          number: '+1234567890',
+          error: null
+        },
+        {
+          name: 'instancia2', 
+          connected: false,
+          port: 3002,
+          number: null,
+          error: 'Conexión perdida'
+        },
+        {
+          name: 'instancia3',
+          connected: true,
+          port: 3003,
+          number: '+0987654321',
+          error: null
+        },
+        {
+          name: 'instancia4',
+          connected: false,
+          port: 3004,
+          number: null,
+          error: 'Esperando QR'
+        }
+      ]
+    }
+
+    async function loadInstances() {
+      if (!currentUser) return
+
+      document.getElementById('loading').style.display = 'block'
+      document.getElementById('instances').innerHTML = ''
+      
+      try {
+        // Simular delay de carga
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        
+        // Usar datos de ejemplo en lugar de fetch
+        const instances = getSampleInstances()
+        
+        // Filtrar instancias según permisos del usuario
+        const filteredInstances = instances.filter(inst => 
+          currentUser.allowedInstances.includes('*') || 
+          currentUser.allowedInstances.includes(inst.name)
+        )
+        
+        const container = document.getElementById('instances')
+        document.getElementById('loading').style.display = 'none'
+        
+        if (filteredInstances.length === 0) {
+          container.innerHTML = `
+            <div class="col-12">
+              <div class="alert alert-warning text-center">
+                No tienes acceso a ninguna instancia o no hay instancias disponibles.
+              </div>
+            </div>
+          `
+          return
+        }
+        
+        filteredInstances.forEach(inst => {
+          const statusClass = inst.connected ? 'status-connected' : 'status-disconnected'
+          const statusBadge = inst.connected ? 
+            '<span class="badge bg-success">Conectado</span>' : 
+            '<span class="badge bg-danger">Desconectado</span>'
+          
+          const col = document.createElement('div')
+          col.className = 'col-md-4 mb-3'
+          col.innerHTML = `
+            <div class="card bg-secondary text-light shadow-sm ${statusClass}">
+              <div class="card-body">
+                <h5 class="card-title">${inst.name}</h5>
+                <p class="card-text">
+                  ${statusBadge}<br>
+                  <small>Puerto: ${inst.port}</small><br>
+                  ${inst.number ? `<small>Número: ${inst.number}</small>` : ''}
+                  ${inst.error ? `<br><small class="text-warning">Error: ${inst.error}</small>` : ''}
+                </p>
+                <div class="d-grid gap-2">
+                  <button class="btn btn-info btn-sm" onclick="viewQR('${inst.name}')">
+                    📱 Ver QR
+                  </button>
+                  <button class="btn btn-warning btn-sm" onclick="restartInstance('${inst.name}')" 
+                    ${currentUser.role !== 'Administrador' ? 'disabled' : ''}>
+                    🔄 Reiniciar
+                  </button>
+                </div>
+              </div>
+            </div>
+          `
+          container.appendChild(col)
+        })
+        
+        document.getElementById('lastUpdate').textContent = 
+          `Última actualización: ${new Date().toLocaleTimeString()}`
+      } catch (error) {
+        document.getElementById('loading').innerHTML = 
+          '<div class="alert alert-danger">Error cargando instancias: ' + error.message + '</div>'
+      }
+    }
+
+    async function viewQR(instanceName) {
+      if (!currentUser) return
+      
+      // Verificar permisos
+      if (!currentUser.allowedInstances.includes('*') && 
+          !currentUser.allowedInstances.includes(instanceName)) {
+        alert('No tienes permisos para ver esta instancia')
+        return
+      }
+
+      currentInstance = instanceName
+      document.getElementById('modalInstanceName').textContent = instanceName
+      document.getElementById('qrLoading').style.display = 'block'
+      document.getElementById('qrImage').style.display = 'none'
+      document.getElementById('qrError').style.display = 'none'
+      
+      const modal = new bootstrap.Modal(document.getElementById('qrModal'))
+      modal.show()
+      
+      try {
+        // Simular carga del QR
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        
+        // En una implementación real, aquí harías el fetch
+        // const response = await fetch(`/api/qr/${instanceName}`)
+        
+        // Por ahora mostramos un mensaje de demostración
+        document.getElementById('qrLoading').style.display = 'none'
+        document.getElementById('qrError').style.display = 'block'
+        document.getElementById('qrError').innerHTML = `
+          <strong>Función de demostración</strong><br>
+          En una implementación real, aquí se cargaría el QR para <strong>${instanceName}</strong>
+        `
+        
+      } catch (error) {
+        document.getElementById('qrLoading').style.display = 'none'
+        document.getElementById('qrError').style.display = 'block'
+        document.getElementById('qrError').textContent = 
+          `Error: No se pudo cargar el QR para ${instanceName}`
+      }
+    }
+
+    async function restartInstance(instanceName) {
+      if (!currentUser) return
+      
+      // Solo administradores pueden reiniciar
+      if (currentUser.role !== 'Administrador') {
+        alert('Solo los administradores pueden reiniciar instancias')
+        return
+      }
+
+      if (confirm(`¿Estás seguro de que quieres reiniciar ${instanceName}?`)) {
+        try {
+          // Simular reinicio
+          await new Promise(resolve => setTimeout(resolve, 800))
+          alert(`✅ Instancia ${instanceName} reiniciada exitosamente`)
+          loadInstances() // Recargar lista
+        } catch (error) {
+          alert('Error al reiniciar la instancia')
+        }
+      }
+    }
+
+    // Inicializar - mostrar login al cargar
+    document.addEventListener('DOMContentLoaded', function() {
+      console.log('Dashboard cargado - mostrando login')
+      document.getElementById('loginScreen').classList.remove('hidden')
+      document.getElementById('mainScreen').classList.add('hidden')
+    })
+    
+    // Cargar instancias cada 30 segundos (solo si está logueado)
+    setInterval(() => {
+      if (currentUser) {
+        loadInstances()
+      }
+    }, 30000)
+  </script>
+</body>
+</html>
